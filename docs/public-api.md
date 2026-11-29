@@ -4,37 +4,27 @@
 
 Buckets representing fewer than ten wallets are suppressed. Time windows are coarse and fixed to reduce differencing risk. Responses include an ETag and `Cache-Control: public, max-age=300, stale-while-revalidate=60`; breaking field changes require a new API version.
 
-## Versioning
+## Timestamps
 
-All public endpoints are served under the `/v1/` prefix (e.g. `/api/v1/public/volume`). The version is part of the URL path; there is no unversioned alias. Breaking field changes ship under a new version prefix rather than mutating `/v1/`. See `docs/api-versioning-policy.md` for the full policy, including the deprecation header (`Deprecation` / `Sunset`) returned on endpoints scheduled for removal.
+Every timestamp field is returned twice: the original integer epoch (seconds since the Unix epoch, kept for backward compatibility) and an ISO-8601 companion named `<field>_iso`. The companion is always UTC and ends with a `Z` suffix, so it can be announced directly by screen readers and parsed by clients without extra formatting.
 
-## Pagination
+For example, a response containing `"updated_at": 1700000000` also contains `"updated_at_iso": "2023-11-14T22:13:20Z"`. Both values always refer to the same instant; clients may use either, but new integrations should prefer the `_iso` string.
 
-List endpoints accept `limit` and `offset` query parameters. Both must be integers within the following ranges:
+## Display fields
 
-- `limit` — `1` to `100` (inclusive). Defaults to `20` when omitted.
-- `offset` — `0` to `1000000` (inclusive). Defaults to `0` when omitted.
+Some response fields are intended to be shown to a user (for example, announced by a screen reader), while others are machine-oriented values such as identifiers, raw counters, or cache metadata. Fields intended for display are marked in `openapi/openapi.yaml` with the `x-display: true` extension. Client authors building accessible interfaces should prefer these fields for human-facing output and treat unmarked fields as machine use only.
 
-Non-integer values (e.g. `?limit=abc`), negative values (e.g. `?limit=-1`), and values outside the ranges above (e.g. `?offset=99999999999999999999`) are rejected with `400 Bad Request` using the standard error envelope and the `invalid_pagination` error code. See `docs/error-codes.json` for the full catalogue.
+The fields intended for display, per endpoint, are:
 
-## Health and readiness
+- `GET /api/v1/public/volume` — `date`, `volume_usd`
+- `GET /api/v1/public/open-interest` — `date`, `open_interest_usd`
+- `GET /api/v1/public/pnl-distribution` — `bucket`, `wallets`
+- `GET /api/v1/public/strategies` — `strategy`, `wallets`
+- `GET /api/v1/public/settlements` — `date`, `settled_usd`
+- `GET /api/v1/public/insurance-fund` — `date`, `balance_usd`
+- `GET /api/v1/public/governance` — `proposal`, `participation_pct`
+- `GET /api/v1/public/treasury` — `date`, `balance_usd`
+- `GET /api/v1/public/fees` — `date`, `fees_usd`
+- `GET /api/v1/public/tvl` — `date`, `tvl_usd`
 
-The service exposes two distinct operational endpoints. They answer different questions and are wired to different Kubernetes probes.
-
-### `GET /api/v1/health` — liveness
-
-Guarantees only that the process is alive and able to serve HTTP. It does **not** touch the database or any other dependency.
-
-- `200 OK` — the process is up.
-- Any other status (or a timeout) means the process is wedged and should be restarted.
-
-Use this for the `livenessProbe`. A failing database must not cause a restart loop, so `/api/v1/health` stays dependency-free.
-
-### `GET /api/v1/ready` — readiness
-
-Guarantees that the process is alive **and** the database is reachable. It performs a live database probe on every call.
-
-- `200 OK` — the process is up and the database is reachable; the instance can serve traffic.
-- `503 Service Unavailable` — the process is up but the database is unreachable (pool unavailable or probe failed); the instance should be removed from load balancing until it recovers.
-
-Use this for the `readinessProbe`. Because readiness reflects dependency health, a pod can be alive (`/api/v1/health` = 200) while not ready (`/api/v1/ready` = 503) during a database outage.
+Every field listed above carries `x-display: true` in the OpenAPI spec. This section does not change any response shape; it only documents which existing fields are meant for display.
