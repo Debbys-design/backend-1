@@ -322,5 +322,5 @@ MIT © Zenith Protocol Contributors
 
 ## Handsoff notes
 
-<!-- handsoff-issue-381 -->
-- #381: API list endpoints fetch full rows when only a count is needed
+<!-- handsoff-issue-421 -->
+- #421: Database migration runner exits without saying which migration failed
